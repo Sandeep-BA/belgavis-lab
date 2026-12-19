@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Generated from docs by scripts/build_docs.py. Author: Sandeep Belgavi. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="author" content="Sandeep Belgavi"><title>Architecture and code map · Belgavi's Lab</title>
+<link rel="stylesheet" href="../assets/site-content.css"></head><body>
+<a class="skip" href="#main">Skip to content</a><header><nav><a href="../LEARN.html">BELGAVI / AI LAB</a>
+<span>ADK JAVA LEARNING LAB</span></nav></header><main id="main"><h1 id="architecture-and-code-map">Architecture and code map</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><div class="toc">
+<ul>
+<li><a href="#architecture-and-code-map">Architecture and code map</a><ul>
+<li><a href="#a-deliberately-small-application">A deliberately small application</a></li>
+<li><a href="#java-responsibilities">Java responsibilities</a></li>
+<li><a href="#what-each-boundary-guarantees">What each boundary guarantees</a></li>
+<li><a href="#bounds-and-lifecycle">Bounds and lifecycle</a></li>
+</ul>
+</li>
+</ul>
+</div>
+</nav>
+<p>By Sandeep Belgavi.</p>
+<h2 id="a-deliberately-small-application">A deliberately small application</h2>
+<p>The example answers questions about two synthetic help-desk cases. Tool behavior is ordinary application code. The framework coordinates model responses, tool invocation and session events. Keeping those boundaries separate lets us test failures without depending on live inference.</p>
+<pre><code class="language-text">User message
+    ↓
+LabCli → LessonAgents.create(lesson, mode)
+    ↓
+LabSession → InMemoryRunner → session and event stream
+                                ↕
+                         LlmAgent
+                                ↕
+                     model response or tool call
+                                ↓
+                     validated CaseTools
+</code></pre>
+<h2 id="java-responsibilities">Java responsibilities</h2>
+<ul>
+<li><code>LabCli.java</code>: selects the lesson and mode, prints responses and shuts down the process-owned Rx schedulers on exit.</li>
+<li><code>LessonAgents.java</code>: constructs the agents for the lessons released so far. It is the configuration map, not a persistence layer.</li>
+<li><code>OfflineModel.java</code>: supplies deterministic responses and function calls for repeatable tests. It does not perform inference.</li>
+<li><code>CaseTools.java</code>: validates synthetic IDs and looks up records.</li>
+<li><code>LabSession.java</code>: owns a runner and one session, limits model calls and collects final responses.</li>
+<li><code>LabTest.java</code>: checks integration behavior and boundaries through the real SDK.</li>
+</ul>
+<p>All Java sources are in <code>java/src/main/java/dev/belgavi/adk/</code>, with tests in the matching test package.</p>
+<h2 id="what-each-boundary-guarantees">What each boundary guarantees</h2>
+<p>Tool validation checks the synthetic ID shape and record existence, and a missing record comes back as data (<code>not_found</code>), not an exception. The tests assert these narrow properties.</p>
+<p>The application does not authenticate users, persist sessions, export records, serve HTTP traffic or enforce a comprehensive security policy. Its fixed demo identity must not be reused as production authorization.</p>
+<h2 id="bounds-and-lifecycle">Bounds and lifecycle</h2>
+<p>Each turn allows at most twelve model calls. The 90-second Rx timeout measures the gap between events, not the whole turn.</p>
+<p><code>LabSession.close</code> releases runner resources. Only the Java command-line entry point shuts down the global Rx schedulers, because it owns the process. Reusable library code must not stop thread pools used by another caller.</p><nav class="next"><a href="../LEARN.html">All lessons</a><a href="references.html">References</a></nav></main>
+<footer>By Sandeep Belgavi · Original examples under MIT · Independent educational project</footer></body></html>

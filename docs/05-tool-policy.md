@@ -61,7 +61,7 @@ Python uses `before_tool_callback` (`deny_export`, returning a dict to deny and 
 
 ## Continue learning
 
-Read [architecture](architecture.md) and [the references](references.md). [AICassindra's authorization article](https://aicassindra.com/blogs/adk_java/adk_java_authz_at_agent_boundary.html) expands the policy discussion. Lesson 6, a sequential workflow with a visible handoff, arrives with Episode 6.
+Read [architecture](architecture.md) and [the references](references.md). [AICassindra's authorization article](https://aicassindra.com/blogs/adk_java/adk_java_authz_at_agent_boundary.html) expands the policy discussion. [Lesson 6](06-sequential-handoff.md), a sequential workflow with a visible handoff, starts the workflow lessons.
 
 ## Versions and sources
 

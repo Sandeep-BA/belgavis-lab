@@ -21,6 +21,8 @@ class LabTest {
         assertFalse(session.turn("Look up CASE-1042").isBlank(), "lesson " + lesson);
         if (lesson == 5)
           assertTrue(session.state().get("answer").toString().contains("export_denied"));
+        if (lesson == 6)
+          assertTrue(session.state().get("answer").toString().contains("open"));
       }
     }
   }
@@ -42,7 +44,7 @@ class LabTest {
 
   @Test
   void unreleasedLessonsSayWhenTheyArrive() {
-    var error = assertThrows(IllegalArgumentException.class, () -> LessonAgents.create(6, false));
+    var error = assertThrows(IllegalArgumentException.class, () -> LessonAgents.create(7, false));
     assertTrue(error.getMessage().contains("later episode"));
   }
 
@@ -154,5 +156,32 @@ class LabTest {
   void policyDeniesOnlyTheExportTool() {
     assertEquals("export_denied", LessonAgents.beforeTool("exportCases").get().get("error"));
     assertTrue(LessonAgents.beforeTool("lookupCase").isEmpty());
+  }
+
+  @Test
+  void handoffCarriesCaseRecordToSummary() {
+    try (var session = new LabSession(LessonAgents.pipeline(true, false))) {
+      session.turn("Look up CASE-1042");
+      assertTrue(session.state().get("case_result").toString().contains("status=open"));
+      assertTrue(session.state().get("answer").toString().contains("status=open"));
+    }
+  }
+
+  @Test
+  void missingPlaceholderLeavesSummaryWithoutCaseData() {
+    try (var session = new LabSession(LessonAgents.pipeline(false, false))) {
+      session.turn("Look up CASE-1042");
+      assertTrue(session.state().get("case_result").toString().contains("status=open"));
+      assertFalse(session.state().get("answer").toString().contains("CASE-1042"));
+      assertFalse(session.state().get("answer").toString().contains("status=open"));
+    }
+  }
+
+  @Test
+  void handoffCarriesNotFoundAsData() {
+    try (var session = new LabSession(LessonAgents.pipeline(true, false))) {
+      session.turn("Look up CASE-9999");
+      assertTrue(session.state().get("answer").toString().contains("not_found"));
+    }
   }
 }

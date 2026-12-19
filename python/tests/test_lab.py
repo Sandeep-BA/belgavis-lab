@@ -8,6 +8,7 @@ from belgavi_adk.lab import (
     RELEASED,
     LabSession,
     create_agent,
+    create_pipeline,
     create_unguarded_agent,
     deny_export,
     export_cases,
@@ -24,6 +25,8 @@ def test_released_lessons(lesson):
             assert answer
             if lesson == 5:
                 assert "export_denied" in answer
+            if lesson == 6:
+                assert "open" in (await session.state())["answer"]
 
     asyncio.run(run())
 
@@ -71,7 +74,7 @@ def test_tool_declaration_carries_the_contract():
 
 def test_unreleased_lessons_say_when_they_arrive():
     with pytest.raises(ValueError, match="later episode"):
-        create_agent(6)
+        create_agent(7)
 
 
 def test_live_mode_fails_closed_without_credentials(monkeypatch):
@@ -179,3 +182,35 @@ def test_policy_denies_only_the_export_tool():
 
     assert deny_export(Tool("export_cases"), {}, None) == {"error": "export_denied"}
     assert deny_export(Tool("lookup_case"), {}, None) is None
+
+
+def test_handoff_carries_case_record():
+    async def run():
+        async with LabSession(create_pipeline(True)) as session:
+            await session.turn("Look up CASE-1042")
+            state = await session.state()
+            assert "'status': 'open'" in state["case_result"]
+            assert "'status': 'open'" in state["answer"]
+
+    asyncio.run(run())
+
+
+def test_missing_placeholder_leaves_summary_without_case_data():
+    async def run():
+        async with LabSession(create_pipeline(False)) as session:
+            await session.turn("Look up CASE-1042")
+            state = await session.state()
+            assert "'status': 'open'" in state["case_result"]
+            assert "CASE-1042" not in state["answer"]
+            assert "open" not in state["answer"]
+
+    asyncio.run(run())
+
+
+def test_handoff_carries_not_found_as_data():
+    async def run():
+        async with LabSession(create_pipeline(True)) as session:
+            await session.turn("Look up CASE-9999")
+            assert "not_found" in (await session.state())["answer"]
+
+    asyncio.run(run())

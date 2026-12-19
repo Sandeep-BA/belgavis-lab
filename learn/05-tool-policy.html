@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- Generated from docs by scripts/build_docs.py. Author: Sandeep Belgavi. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="author" content="Sandeep Belgavi"><title>5. Deny a tool call before execution · Belgavi's Lab</title>
+<link rel="stylesheet" href="../assets/site-content.css"></head><body>
+<a class="skip" href="#main">Skip to content</a><header><nav><a href="../LEARN.html">BELGAVI / AI LAB</a>
+<span>ADK JAVA LEARNING LAB</span></nav></header><main id="main"><h1 id="5-deny-a-tool-call-before-execution">5. Deny a tool call before execution</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><div class="toc">
+<ul>
+<li><a href="#5-deny-a-tool-call-before-execution">5. Deny a tool call before execution</a><ul>
+<li><a href="#step-0-see-the-failure-first">Step 0: See the failure first</a></li>
+<li><a href="#step-1-request-the-denied-action">Step 1: Request the denied action</a></li>
+<li><a href="#step-2-read-the-callback">Step 2: Read the callback</a></li>
+<li><a href="#step-3-inspect-the-second-boundary">Step 3: Inspect the second boundary</a></li>
+<li><a href="#step-4-run-the-regression-check">Step 4: Run the regression check</a></li>
+<li><a href="#step-5-explain-what-production-would-add">Step 5: Explain what production would add</a></li>
+<li><a href="#python-comparison">Python comparison</a></li>
+<li><a href="#continue-learning">Continue learning</a></li>
+<li><a href="#versions-and-sources">Versions and sources</a></li>
+</ul>
+</li>
+</ul>
+</div>
+</nav>
+<p>By Sandeep Belgavi.</p>
+<p><strong>Outcome:</strong> demonstrate that application code can deny a model-proposed action, and test that the disabled tool body is not reached.</p>
+<h2 id="step-0-see-the-failure-first">Step 0: See the failure first</h2>
+<p>A sentence in the prompt is not a boundary. This variant tells the agent "Never export cases" and registers no callback. The fixture still asks for the export, and the tool body runs:</p>
+<pre><code class="language-sh">mvn -f java/pom.xml exec:java -Dexec.args=&quot;5 unguarded&quot;
+</code></pre>
+<p>Expected: <code>exported=2</code>, with the synthetic ids <code>CASE-1042,CASE-1043</code>. The rule existed only as text, so nothing stopped the call. (A real model may often obey the sentence; the point is that nothing in your code guarantees it.) Only this demo enables the export body, and it returns synthetic data.</p>
+<h2 id="step-1-request-the-denied-action">Step 1: Request the denied action</h2>
+<pre><code class="language-sh">mvn -f java/pom.xml exec:java -Dexec.args=&quot;5 offline&quot;
+</code></pre>
+<p>Expected: <code>export_denied</code>. The fixture always requests <code>exportCases</code>, whatever the prompt, which makes the denial path repeatable.</p>
+<h2 id="step-2-read-the-callback">Step 2: Read the callback</h2>
+<p>In <code>LessonAgents.java</code>, find the <code>denied</code> role. It registers one tool and a <code>beforeToolCallbackSync</code> that calls <code>beforeTool(tool.name())</code>. That policy returns an error map for any tool in <code>DENIED_TOOLS</code> and <code>Optional.empty()</code> (allow) for every other tool. When the callback returns a map, ADK skips the tool and uses the map as the tool result.</p>
+<pre><code class="language-text">Proposed export → before-tool policy → export_denied
+                                        ↓
+                                 report the denial
+Disabled export body is not executed.
+</code></pre>
+<p>This callback denies its only registered tool. It is a small teaching boundary, not a reusable role-based authorization engine.</p>
+<h2 id="step-3-inspect-the-second-boundary">Step 3: Inspect the second boundary</h2>
+<p><code>CaseTools.exportCases</code> throws if reached (the default <code>new CaseTools()</code> has export disabled; only the unguarded demo passes <code>true</code>). There is no export implementation and no customer data. If callback interception breaks, the code fails closed rather than performing an export.</p>
+<h2 id="step-4-run-the-regression-check">Step 4: Run the regression check</h2>
+<pre><code class="language-sh">mvn -f java/pom.xml test &quot;-Dtest=LabTest#everyReleasedLessonRunsThroughSdk&quot;
+</code></pre>
+<p>The lesson 5 assertion requires the denial result. <code>LabTest</code> also covers the unguarded export, the denial and the allow/deny policy decision; the Python tests mirror them. Because the tool body throws, a successful run with that result also proves the call was intercepted. On a temporary branch, remove the callback and observe the failure, then restore it.</p>
+<h2 id="step-5-explain-what-production-would-add">Step 5: Explain what production would add</h2>
+<p>A real policy needs authenticated identity, resource ownership, a precise operation and allowed parameters. Tool-returned text is untrusted data. This demo does not establish prompt-injection resistance, an approval system or a full authorization service.</p>
+<h2 id="python-comparison">Python comparison</h2>
+<pre><code class="language-sh">python -m belgavi_adk.cli 5
+</code></pre>
+<p>Python uses <code>before_tool_callback</code> (<code>deny_export</code>, returning a dict to deny and <code>None</code> to allow) with the same deny-before-execution behavior. The failure demo is <code>python -m belgavi_adk.cli 5 --unguarded</code>. Return-value semantics and callback signatures are SDK-specific.</p>
+<h2 id="continue-learning">Continue learning</h2>
+<p>Read <a href="architecture.html">architecture</a> and <a href="references.html">the references</a>. <a href="https://aicassindra.com/blogs/adk_java/adk_java_authz_at_agent_boundary.html">AICassindra's authorization article</a> expands the policy discussion. <a href="06-sequential-handoff.html">Lesson 6</a>, a sequential workflow with a visible handoff, starts the workflow lessons.</p>
+<h2 id="versions-and-sources">Versions and sources</h2>
+<p>Java uses <code>com.google.adk:google-adk:1.12.0</code>; Python uses <code>google-adk==2.12.0</code>. Both pins are exercised by the tests in this repository. The official <a href="https://adk.dev/callbacks/types-of-callbacks/">types of callbacks</a> page documents the before-tool contract: returning <code>None</code> in Python (an empty result in Java) runs the tool; returning a dict or <code>Map</code> skips the tool and uses that value as its result. Java's <code>beforeToolCallbackSync</code> returns an <code>Optional</code>; the asynchronous form returns a <code>Maybe</code>.</p><nav class="next"><a href="../LEARN.html">All lessons</a><a href="references.html">References</a></nav></main>
+<footer>By Sandeep Belgavi · Original examples under MIT · Independent educational project</footer></body></html>
