@@ -5,7 +5,7 @@ import os
 import re
 from collections.abc import AsyncGenerator
 
-from google.adk.agents import LlmAgent, RunConfig
+from google.adk.agents import LlmAgent, RunConfig, SequentialAgent
 from google.adk.models.base_llm import BaseLlm
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
@@ -14,7 +14,7 @@ from google.adk.tools import ToolContext
 from google.genai import types
 
 # Lessons released so far, the same as LessonAgents.RELEASED in Java.
-RELEASED = (1, 2, 3, 4, 5, 9)
+RELEASED = (1, 2, 3, 4, 5, 6, 9)
 
 CASES = {
     "CASE-1042": {"status": "open", "title": "E-book download fails after password reset"},
@@ -172,11 +172,19 @@ def create_leaky_demo_agent():
     return make_agent("leaky_session", "leaky", "Select or recall a case.", "answer", live=False)
 
 
+def create_pipeline(wired: bool = True, live: bool = False):
+    """Lookup then summary. wired=False drops the {case_result} placeholder: the lesson's failure."""
+    lookup = make_agent("lookup", "lookup", "Look up the requested case.", "case_result", live)
+    instruction = "Summarize: {case_result}" if wired else "Summarize the case."
+    summary = make_agent("summary", "summary", instruction, "answer", live)
+    return SequentialAgent(name="support_pipeline", sub_agents=[lookup, summary])
+
+
 def create_agent(lesson: int, live: bool = False):
     if lesson not in RELEASED:
         raise ValueError(
             f"Lesson {lesson} arrives with a later episode of Belgavi's AI Lab"
-            " (youtube.com/@belgaviai). Released so far: 1, 2, 3, 4, 5 and 9."
+            " (youtube.com/@belgaviai). Released so far: 1, 2, 3, 4, 5, 6 and 9."
         )
     if lesson == 1:
         instruction = "Explain your role at Belgavi's Book Store in one sentence."
@@ -187,6 +195,8 @@ def create_agent(lesson: int, live: bool = False):
         return make_agent(
             "boundary", "denied", "Attempt export and report its result.", "answer", live
         )
+    if lesson == 6:
+        return create_pipeline(True, live)
     return make_agent("lookup", "lookup", "Look up the requested case.", "answer", live)
 
 

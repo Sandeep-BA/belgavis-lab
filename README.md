@@ -50,6 +50,7 @@ Expected: `OFFLINE FIXTURE: real ADK, simulated model`, followed by an `Offline 
 | 3 | Sessions that keep a conversation together | [Sessions](docs/03-sessions.md) |
 | 4 | Explicit state without cross-session leaks | [State](docs/04-state.md) |
 | 5 | Deny a tool call before it runs | [Tool policy](docs/05-tool-policy.md) |
+| 6 | A sequential workflow with a visible handoff | [Sequential handoff](docs/06-sequential-handoff.md) |
 
 Episode 2's contrast demo runs the same inputs through an unchecked tool and the validated one:
 
@@ -78,7 +79,14 @@ mvn -f java/pom.xml exec:java "-Dexec.args=5 unguarded"
 mvn -f java/pom.xml exec:java "-Dexec.args=5 offline"
 ```
 
-**Coming next in the series:** workflows that chain lookup, policy and reply. Each lesson lands here with its episode. Watch or subscribe at [youtube.com/@belgaviai](https://www.youtube.com/@belgaviai).
+Episode 6 runs a two-agent pipeline with the handoff wired, then with the placeholder removed (the bug), and prints the session state after each:
+
+```sh
+mvn -f java/pom.xml exec:java "-Dexec.args=6 offline"
+mvn -f java/pom.xml exec:java "-Dexec.args=6 offline 'Look up CASE-1042' unwired"
+```
+
+**Coming next in the series:** more workflow lessons, starting with agents that run in parallel. Each lesson lands here with its episode. Watch or subscribe at [youtube.com/@belgaviai](https://www.youtube.com/@belgaviai).
 
 ### Python comparison
 
@@ -92,6 +100,7 @@ python -m venv .venv
 .venv/bin/python -m belgavi_adk.cli 3 --prompt "Select CASE-1043" --fresh-session
 .venv/bin/python -m belgavi_adk.state_demo
 .venv/bin/python -m belgavi_adk.cli 5 --unguarded
+.venv/bin/python -m belgavi_adk.cli 6 --unwired
 ```
 
 ## 6. Understand the boundaries

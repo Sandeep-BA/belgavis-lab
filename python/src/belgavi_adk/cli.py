@@ -3,7 +3,7 @@
 import argparse
 import asyncio
 
-from .lab import RELEASED, LabSession, create_agent, create_unguarded_agent
+from .lab import RELEASED, LabSession, create_agent, create_pipeline, create_unguarded_agent
 
 
 def main():
@@ -16,10 +16,15 @@ def main():
         help="lesson 3 demo: send the follow-up through a new session (the bug)",
     )
     parser.add_argument("--unguarded", action="store_true", help="lesson 5 only: no callback")
+    parser.add_argument(
+        "--unwired", action="store_true", help="lesson 6 only: omit the handoff placeholder"
+    )
     parser.add_argument("--prompt", default="Look up CASE-1042")
     args = parser.parse_args()
     if args.unguarded and args.lesson != 5:
         parser.error("--unguarded applies to lesson 5 only")
+    if args.unwired and args.lesson != 6:
+        parser.error("--unwired applies to lesson 6 only")
     print("LIVE MODEL: API usage may incur charges" if args.live else "OFFLINE FIXTURE: real ADK")
     if args.unguarded:
         print("UNGUARDED: prompt-only rule, no callback (lesson 5 demo)")
@@ -28,10 +33,16 @@ def main():
         agent = (
             create_unguarded_agent(args.live)
             if args.unguarded
+            else create_pipeline(False, args.live)
+            if args.unwired
             else create_agent(args.lesson, args.live)
         )
         async with LabSession(agent) as session:
             print(await session.turn(args.prompt))
+            if args.lesson == 6:
+                state = await session.state()
+                print("state.case_result =", state.get("case_result"))
+                print("state.answer        =", state.get("answer"))
             if args.lesson in (3, 4) and not args.fresh_session:
                 print(await session.turn("Recall the selected case"))
         if args.fresh_session:

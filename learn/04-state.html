@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- Generated from docs by scripts/build_docs.py. Author: Sandeep Belgavi. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="author" content="Sandeep Belgavi"><title>4. Store validated state and preserve isolation · Belgavi's Lab</title>
+<link rel="stylesheet" href="../assets/site-content.css"></head><body>
+<a class="skip" href="#main">Skip to content</a><header><nav><a href="../LEARN.html">BELGAVI / AI LAB</a>
+<span>ADK JAVA LEARNING LAB</span></nav></header><main id="main"><h1 id="4-store-validated-state-and-preserve-isolation">4. Store validated state and preserve isolation</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><div class="toc">
+<ul>
+<li><a href="#4-store-validated-state-and-preserve-isolation">4. Store validated state and preserve isolation</a><ul>
+<li><a href="#the-failure-this-lesson-prevents">The failure this lesson prevents</a></li>
+<li><a href="#step-1-run-the-state-example">Step 1: Run the state example</a></li>
+<li><a href="#step-2-inspect-the-write-boundary">Step 2: Inspect the write boundary</a></li>
+<li><a href="#step-3-check-a-failed-update">Step 3: Check a failed update</a></li>
+<li><a href="#step-4-check-a-different-session">Step 4: Check a different session</a></li>
+<li><a href="#step-5-try-a-controlled-failure">Step 5: Try a controlled failure</a></li>
+<li><a href="#python-comparison">Python comparison</a></li>
+<li><a href="#sources-and-versions">Sources and versions</a></li>
+<li><a href="#read-next">Read next</a></li>
+</ul>
+</li>
+</ul>
+</div>
+</nav>
+<p>By Sandeep Belgavi.</p>
+<p><strong>Outcome:</strong> update a session value through <code>ToolContext</code>, keep it intact when validation fails and verify that another session in this lab cannot read it.</p>
+<h2 id="the-failure-this-lesson-prevents">The failure this lesson prevents</h2>
+<p>A tool that remembers the "current case" in a <code>static</code> field (Java) or a module-level variable (Python) shares that value with every session in the process. Session B can then read the case session A selected. This lab ships that mistake on purpose, in <code>LeakyCaseTools</code> and <code>select_shared_case</code>, so you can watch it happen and compare it with the fix. Never copy the leaky versions into an application.</p>
+<pre><code class="language-sh">mvn -f java/pom.xml exec:java &quot;-Dexec.mainClass=dev.belgavi.adk.StateLeakDemo&quot;
+python -m belgavi_adk.state_demo
+</code></pre>
+<p>Expected (Java): under <code>LEAKY</code>, session B's recall returns <code>selected_case=CASE-1043</code>, a case it never selected. Under <code>SAFE</code>, it returns <code>selected_case=none</code>. The Python demo prints the same two outcomes.</p>
+<p>The fix is to write through <code>ToolContext</code>, whose <code>state</code> belongs to the current session. The tests <code>staticFieldStateLeaksAcrossSessions</code> and <code>stateIsSessionLocal</code> (Java), and <code>test_module_level_state_leaks_across_sessions</code> and <code>test_state_isolation</code> (Python), pin both behaviors. The leak test asserts the leak, so a refactor cannot hide it silently; the leaky agent's session state stays empty, which is how you can tell the value lives outside ADK.</p>
+<h2 id="step-1-run-the-state-example">Step 1: Run the state example</h2>
+<pre><code class="language-sh">mvn -f java/pom.xml exec:java &quot;-Dexec.args=4 offline 'Select CASE-1043'&quot;
+</code></pre>
+<p>Expected: selection followed by a recall of CASE-1043. Lesson 4 deliberately uses lesson 3's configuration. The new work is inspecting and testing state mutation, not adding another agent.</p>
+<h2 id="step-2-inspect-the-write-boundary">Step 2: Inspect the write boundary</h2>
+<p>In <code>CaseTools.selectCase</code>, validation and lookup happen before <code>selected_case</code> is written. Failed lookups return an error and leave the previous selection intact. <code>recallCase</code> returns <code>none</code> when the key is absent.</p>
+<p>The injected Java parameter is named <code>toolContext</code>. ADK for Java 1.12.0 injects the context by that parameter name, not by type, and the Maven compiler's <code>parameters</code> setting keeps parameter names in the class files. Treat this as a version-specific integration contract. Do not rename the parameter without testing.</p>
+<h2 id="step-3-check-a-failed-update">Step 3: Check a failed update</h2>
+<pre><code class="language-sh">mvn -f java/pom.xml test &quot;-Dtest=LabTest#failedSelectionDoesNotOverwriteState&quot;
+</code></pre>
+<p>The test selects CASE-1043, attempts CASE-9999 and recalls again. Expected: CASE-1043 remains selected. No partial write occurs on a missing record.</p>
+<h2 id="step-4-check-a-different-session">Step 4: Check a different session</h2>
+<pre><code class="language-sh">mvn -f java/pom.xml test &quot;-Dtest=LabTest#stateIsSessionLocal&quot;
+</code></pre>
+<p>Expected: the first session recalls its case; the second returns <code>none</code>. This tests our in-memory example; it does not prove authorization for an HTTP service.</p>
+<h2 id="step-5-try-a-controlled-failure">Step 5: Try a controlled failure</h2>
+<p>On a temporary local branch, change the key written by <code>selectCase</code> but not the key read by <code>recallCase</code>. Run the isolation test and observe the failed recall assertion. Restore the key. This demonstrates why the state-key contract matters.</p>
+<h2 id="python-comparison">Python comparison</h2>
+<pre><code class="language-sh">python -m pytest python/tests/test_lab.py -q -k &quot;state_isolation or failed_selection or leaks or written_to_the_session&quot;
+</code></pre>
+<p>Python finds the context parameter by its <code>ToolContext</code> type annotation and falls back to the name <code>tool_context</code>; Java matches the name <code>toolContext</code>. Follow each SDK's conventions rather than translating names mechanically.</p>
+<h2 id="sources-and-versions">Sources and versions</h2>
+<p>Pinned for this lesson: ADK for Java 1.12.0 (<code>java/pom.xml</code>, <a href="https://github.com/google/adk-java/releases">releases</a>) and ADK for Python 2.12.0 (<a href="https://pypi.org/project/google-adk/2.12.0/">PyPI</a>). This lab's offline tests exercise the injected-context behavior on those versions. See <a href="references.html">references</a> for the official function-tool guide that describes injected tool context.</p>
+<h2 id="read-next">Read next</h2>
+<p>Next: <a href="05-tool-policy.html">Lesson 5: deny a tool call before execution</a>, a tool the model must never run. <a href="https://aicassindra.com/blogs/adk/adk_state_management.html">AICassindra's state-management guide</a> provides background on state scopes. This lab uses one session-scoped key and does not implement the broader storage architecture.</p><nav class="next"><a href="../LEARN.html">All lessons</a><a href="references.html">References</a></nav></main>
+<footer>By Sandeep Belgavi · Original examples under MIT · Independent educational project</footer></body></html>

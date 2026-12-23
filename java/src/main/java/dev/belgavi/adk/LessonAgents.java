@@ -3,6 +3,7 @@ package dev.belgavi.adk;
 
 import com.google.adk.agents.BaseAgent;
 import com.google.adk.agents.LlmAgent;
+import com.google.adk.agents.SequentialAgent;
 import com.google.adk.tools.FunctionTool;
 import java.util.Map;
 import java.util.Optional;
@@ -10,7 +11,7 @@ import java.util.Set;
 
 public final class LessonAgents {
   /** Lessons released so far. Each new episode of Belgavi's AI Lab adds its own. */
-  public static final Set<Integer> RELEASED = Set.of(1, 2, 3, 4, 5, 9);
+  public static final Set<Integer> RELEASED = Set.of(1, 2, 3, 4, 5, 6, 9);
 
   private LessonAgents() {}
 
@@ -92,11 +93,29 @@ public final class LessonAgents {
         false);
   }
 
+  /**
+   * Lookup then summary. The handoff is the output key "case_result" plus the {case_result}
+   * placeholder in the next instruction. With wired=false the placeholder is missing, which shows
+   * the failure this lesson prevents: the summary agent never sees the case record.
+   */
+  public static BaseAgent pipeline(boolean wired, boolean live) {
+    String summary =
+        wired
+            ? "Summarize this case data without inventing facts: {case_result}"
+            : "Summarize the case without inventing facts.";
+    return SequentialAgent.builder()
+        .name("support_pipeline")
+        .subAgents(
+            agent("lookup", "lookup", "Look up the requested case.", "case_result", live),
+            agent("summary", "summary", summary, "answer", live))
+        .build();
+  }
+
   public static BaseAgent create(int lesson, boolean live) {
     if (!RELEASED.contains(lesson))
       throw new IllegalArgumentException(
           "Lesson " + lesson + " arrives with a later episode of Belgavi's AI Lab"
-              + " (youtube.com/@belgaviai). Released so far: 1, 2, 3, 4, 5 and 9.");
+              + " (youtube.com/@belgaviai). Released so far: 1, 2, 3, 4, 5, 6 and 9.");
     return switch (lesson) {
       case 1 ->
           agent(
@@ -120,6 +139,7 @@ public final class LessonAgents {
               "Attempt the export tool, then report its result accurately.",
               "answer",
               live);
+      case 6 -> pipeline(true, live);
       default ->
           agent(
               "lookup",
